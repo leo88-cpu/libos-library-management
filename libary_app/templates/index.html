@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Library Management Dashboard</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="layout">
+        <!-- Sidebar -->
+        <aside class="sidebar">
+            <div class="brand">
+                <h2>📚 Lib<span>OS</span></h2>
+                
+            </div>
+            <nav>
+                <a href="#overview" class="active">Dashboard Overview</a>
+                <a href="#actions">Quick Actions</a>
+                <a href="#circulation">Circulation Logs</a>
+                <a href="#inventory">Book Inventory</a>
+            </nav>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="main-content">
+            <header class="topbar" id="overview">
+                <h1>Library Dashboard</h1>
+                <span class="badge">Live Database Connected</span>
+            </header>
+
+            <!-- Flash Messages -->
+            {% with messages = get_flashed_messages(with_categories=true) %}
+              {% if messages %}
+                {% for category, message in messages %}
+                  <div class="alert {{ category }}">{{ message }}</div>
+                {% endfor %}
+              {% endif %}
+            {% endwith %}
+
+            <!-- KPI Stat Cards -->
+            <section class="stats-grid">
+                <div class="stat-card">
+                    <h3>Total Books</h3>
+                    <p class="stat-value">{{ book_stats.total }}</p>
+                    <span class="stat-sub">{{ book_stats.available }} available now</span>
+                </div>
+                <div class="stat-card">
+                    <h3>Registered Members</h3>
+                    <p class="stat-value">{{ member_count }}</p>
+                    <span class="stat-sub">Active library accounts</span>
+                </div>
+                <div class="stat-card">
+                    <h3>Issued Books</h3>
+                    <p class="stat-value">{{ active_loans }}</p>
+                    <span class="stat-sub">Currently checked out</span>
+                </div>
+                <div class="stat-card">
+                    <h3>Total Fines</h3>
+                    <p class="stat-value">₹{{ "%.2f"|format(total_fines) }}</p>
+                    <span class="stat-sub">₹10/day overdue rate</span>
+                </div>
+            </section>
+
+            <!-- Action Forms Grid -->
+            <section class="forms-grid" id="actions">
+                <!-- Issue Book Form -->
+                <div class="card">
+                    <h2>Issue a Book</h2>
+                    <form action="/issue_book" method="POST">
+                        <label>Select Book</label>
+                        <select name="book_id" required>
+                            <option value="" disabled selected>Choose available book...</option>
+                            {% for book in books %}
+                                {% if book.available_copies > 0 %}
+                                    <option value="{{ book.book_id }}">{{ book.title }} ({{ book.available_copies }} left)</option>
+                                {% endif %}
+                            {% endfor %}
+                        </select>
+
+                        <label>Select Member</label>
+                        <select name="member_id" required>
+                            <option value="" disabled selected>Choose member...</option>
+                            {% for member in members %}
+                                <option value="{{ member.member_id }}">{{ member.name }} (#{{ member.member_id }})</option>
+                            {% endfor %}
+                        </select>
+
+                        <button type="submit" class="btn primary">Issue Book (14 Days)</button>
+                    </form>
+                </div>
+
+                <!-- Add Book Form -->
+                <div class="card">
+                    <h2>Add New Book</h2>
+                    <form action="/add_book" method="POST">
+                        <label>Book Title</label>
+                        <input type="text" name="title" placeholder="e.g. Clean Code" required>
+
+                        <label>Author</label>
+                        <input type="text" name="author" placeholder="e.g. Robert C. Martin" required>
+
+                        <label>Copies</label>
+                        <input type="number" name="copies" min="1" value="1" required>
+
+                        <button type="submit" class="btn secondary">Add to Catalog</button>
+                    </form>
+                </div>
+
+                <!-- Register Member Form -->
+                <div class="card">
+                    <h2>Register Member</h2>
+                    <form action="/add_member" method="POST">
+                        <label>Full Name</label>
+                        <input type="text" name="name" placeholder="e.g. Aarav Sharma" required>
+
+                        <label>Email Address</label>
+                        <input type="email" name="email" placeholder="aarav@example.com" required>
+
+                        <button type="submit" class="btn secondary">Register Member</button>
+                    </form>
+                </div>
+            </section>
+
+            <!-- Circulation Table -->
+            <section class="card table-section" id="circulation">
+                <h2>Circulation Records (SQL JOIN View)</h2>
+                <div class="table-wrapper">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Issue ID</th>
+                                <th>Book Title</th>
+                                <th>Member</th>
+                                <th>Issue Date</th>
+                                <th>Due Date</th>
+                                <th>Status</th>
+                                <th>Fine</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for row in records %}
+                            <tr>
+                                <td>#{{ row.issue_id }}</td>
+                                <td><strong>{{ row.title }}</strong></td>
+                                <td>{{ row.name }}</td>
+                                <td>{{ row.issue_date }}</td>
+                                <td>{{ row.due_date }}</td>
+                                <td>
+                                    {% if row.return_date %}
+                                        <span class="pill returned">Returned ({{ row.return_date }})</span>
+                                    {% else %}
+                                        <span class="pill issued">Issued</span>
+                                    {% endif %}
+                                </td>
+                                <td>₹{{ "%.2f"|format(row.fine) }}</td>
+                                <td>
+                                    {% if not row.return_date %}
+                                    <form action="/return_book/{{ row.issue_id }}" method="POST">
+                                        <button type="submit" class="btn small">Return</button>
+                                    </form>
+                                    {% else %}
+                                    <span class="muted">—</span>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% else %}
+                            <tr><td colspan="8" class="empty">No books issued yet.</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- Book Inventory Table -->
+            <section class="card table-section" id="inventory">
+                <h2>Book Inventory</h2>
+                <div class="table-wrapper">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>ID</th>
+                                <th>Title</th>
+                                <th>Author</th>
+                                <th>Available / Total</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for book in books %}
+                            <tr>
+                                <td>#{{ book.book_id }}</td>
+                                <td><strong>{{ book.title }}</strong></td>
+                                <td>{{ book.author }}</td>
+                                <td>{{ book.available_copies }} / {{ book.total_copies }}</td>
+                            </tr>
+                            {% else %}
+                            <tr><td colspan="4" class="empty">No books in database yet.</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        </main>
+    </div>
+</body>
+</html>
